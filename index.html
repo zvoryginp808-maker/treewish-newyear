@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>TreeWish — Новогодняя Ёлка</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #050b14 url('https://images.unsplash.com/photo-1543589077-47d5199647ce?q=80&w=1920') no-repeat center center / cover;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+      color: #fff;
+    }
+
+    .tree-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .toy-slot {
+      position: absolute;
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      border: 4px solid #ffd700;
+      box-shadow: 0 0 15px rgba(255, 215, 0, 0.8), inset 0 0 10px rgba(0,0,0,0.5);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+      background: #000;
+      animation: popIn 0.5s ease-out;
+    }
+
+    .toy-slot:hover {
+      transform: translate(-50%, -50%) scale(1.2);
+      box-shadow: 0 0 25px #ffd700;
+      z-index: 10;
+    }
+
+    .toy-slot video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    @keyframes popIn {
+      0% { transform: translate(-50%, -50%) scale(0); }
+      80% { transform: translate(-50%, -50%) scale(1.1); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+
+    .qr-panel {
+      position: absolute;
+      right: 40px;
+      bottom: 40px;
+      background: rgba(10, 25, 47, 0.88);
+      padding: 20px;
+      border-radius: 20px;
+      border: 2px solid #ffd700;
+      text-align: center;
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.6);
+      z-index: 20;
+    }
+    .qr-panel h3 { font-size: 18px; margin-bottom: 10px; color: #ffd700; }
+    .qr-panel img { width: 160px; height: 160px; border-radius: 10px; background: #fff; padding: 4px; }
+    .qr-panel p { margin-top: 8px; font-size: 13px; color: #ddd; }
+    .qr-panel .bot-tag { margin-top: 4px; font-size: 13px; font-weight: 600; color: #ffd700; }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(0, 0, 0, 0.9);
+      backdrop-filter: blur(10px);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+    }
+    .modal-overlay.active { display: flex; }
+
+    .modal-video-container {
+      position: relative;
+      width: 500px;
+      height: 500px;
+      max-width: 85vw;
+      max-height: 85vw;
+      border-radius: 50%;
+      border: 8px solid #ffd700;
+      box-shadow: 0 0 50px rgba(255, 215, 0, 0.9);
+      overflow: hidden;
+      background: #000;
+    }
+
+    .modal-video-container video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="tree-container" id="tree"></div>
+
+  <div class="qr-panel">
+    <h3>Отправь поздравление! 🎄</h3>
+    <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=https://t.me/Novgod2027Bot" alt="QR Code для @Novgod2027Bot">
+    <p>Сканируй и отправляй видеокружок</p>
+    <div class="bot-tag">@Novgod2027Bot</div>
+  </div>
+
+  <div class="modal-overlay" id="modal">
+    <div class="modal-video-container" onclick="event.stopPropagation()">
+      <video id="fullVideo" autoplay loop></video>
+    </div>
+  </div>
+
+  <script>
+    const coords = [
+      { top: '22%', left: '50%' },
+      { top: '32%', left: '46%' },
+      { top: '34%', left: '54%' },
+      { top: '44%', left: '42%' },
+      { top: '45%', left: '50%' },
+      { top: '46%', left: '58%' },
+      { top: '58%', left: '38%' },
+      { top: '57%', left: '46%' },
+      { top: '59%', left: '54%' },
+      { top: '58%', left: '62%' },
+      { top: '72%', left: '34%' },
+      { top: '70%', left: '42%' },
+      { top: '73%', left: '50%' },
+      { top: '71%', left: '58%' },
+      { top: '72%', left: '66%' }
+    ];
+
+    let currentApproved = [];
+    let activeIndex = -1;
+
+    const tree = document.getElementById('tree');
+    const modal = document.getElementById('modal');
+    const fullVideo = document.getElementById('fullVideo');
+
+    modal.addEventListener('click', closeModal);
+
+    async function fetchApproved() {
+      try {
+        const res = await fetch('http://localhost:8000/approved.json?t=' + Date.now());
+        const files = await res.json();
+
+        if (JSON.stringify(files) !== JSON.stringify(currentApproved)) {
+          currentApproved = files;
+          renderTree();
+        }
+      } catch (e) {
+        console.error("Ошибка загрузки approved.json", e);
+      }
+    }
+
+    function renderTree() {
+      tree.innerHTML = '';
+      currentApproved.forEach((file, index) => {
+        if (index >= coords.length) return;
+
+        const slot = document.createElement('div');
+        slot.className = 'toy-slot';
+        slot.style.top = coords[index].top;
+        slot.style.left = coords[index].left;
+        slot.style.transform = 'translate(-50%, -50%)';
+
+        const vid = document.createElement('video');
+        vid.src = `http://localhost:8000/media/${file}`;
+        vid.autoplay = true;
+        vid.loop = true;
+        vid.muted = true;
+        vid.playsInline = true;
+
+        slot.appendChild(vid);
+        slot.onclick = () => openModal(index);
+        tree.appendChild(slot);
+      });
+    }
+
+    function openModal(index) {
+      if (index < 0 || index >= currentApproved.length) return;
+      activeIndex = index;
+      fullVideo.src = `http://localhost:8000/media/${currentApproved[index]}`;
+      fullVideo.muted = false;
+      fullVideo.play();
+      modal.classList.add('active');
+    }
+
+    function closeModal() {
+      modal.classList.remove('active');
+      fullVideo.pause();
+      fullVideo.src = '';
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') closeModal();
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        if (modal.classList.contains('active')) {
+          closeModal();
+        } else if (currentApproved.length > 0) {
+          openModal(activeIndex >= 0 ? activeIndex : 0);
+        }
+      }
+      if (e.code === 'ArrowRight') {
+        if (currentApproved.length > 0) {
+          openModal((activeIndex + 1) % currentApproved.length);
+        }
+      }
+      if (e.code === 'ArrowLeft') {
+        if (currentApproved.length > 0) {
+          openModal((activeIndex - 1 + currentApproved.length) % currentApproved.length);
+        }
+      }
+    });
+
+    setInterval(fetchApproved, 2000);
+    fetchApproved();
+  </script>
+</body>
+</html>
